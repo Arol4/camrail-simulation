@@ -8,7 +8,7 @@ services:
       - "6334:6334"
     volumes:
       - qdrant_storage:/qdrant/storage
-    restart: always
+    restart: unless-stopped
 
   # 2. Simulation du portail KALATI (Stockage de documents avec MinIO)
   kalati-storage:
@@ -23,7 +23,7 @@ services:
       MINIO_ROOT_PASSWORD: "CamrailPassword2026!"
     volumes:
       - minio_storage:/data
-    restart: always
+    restart: unless-stopped
 
   # 3. Simulation de l'Active Directory (Gestion des accès avec Keycloak)
   active_directory_mock:
@@ -34,8 +34,10 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: "admin"
       KC_BOOTSTRAP_ADMIN_PASSWORD: "admin"
     ports:
-      - "8080:8080" 
-    restart: always
+      - "8080:8080"
+    volumes:
+      - keycloak_data:/opt/keycloak/data  
+    restart: unless-stopped
 
   # 4. Orchestrateur n8n (Moteur des flux IA et intégration)
   n8n:
@@ -51,7 +53,7 @@ services:
       - WEBHOOK_URL=http://localhost:5678/
     volumes:
       - n8n_data:/home/node/.n8n
-    restart: always
+    restart: unless-stopped
 
 # Service Ollama pour exécuter les embeddings (et LLM) en local
   ollama:
@@ -61,9 +63,10 @@ services:
       - "11434:11434"
     volumes:
       - ollama_data:/root/.ollama
-    restart: always
+    restart: unless-stopped
 volumes:
   qdrant_storage:
   minio_storage:
   n8n_data:
   ollama_data:
+  keycloak_data:
