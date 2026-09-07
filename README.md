@@ -1,18 +1,47 @@
 # CAMRAIL Simulation
 
-Stack Docker locale simulant les briques nécessaires au portail CAMRAIL : recherche vectorielle, stockage documentaire, gestion des accès, orchestration des flux IA et exécution locale de modèles.
+Projet de démonstration Docker local destiné à simuler une architecture CAMRAIL orientée IA : stockage documentaire, indexation vectorielle, gestion d'accès, orchestration de workflows et exécution locale de modèles LLM.
 
-## Prerequis
+## Objet du projet
+
+Cette pile permet de reproduire rapidement un environnement de développement local avec :
+
+- Qdrant pour la recherche vectorielle et l'indexation sémantique
+- MinIO pour le stockage documentaire compatible S3
+- Keycloak pour simuler la gestion des accès et une identité centralisée
+- n8n pour orchestrer les workflows IA et les intégrations
+- Ollama pour exécuter des modèles locaux en autonomie
+
+Le dépôt inclut aussi des scripts de sauvegarde et de restauration de l'architecture Docker afin de pouvoir reconstruire l'environnement sur un autre poste ou dans un contexte de reprise.
+
+## Prérequis
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) ou Docker Engine
 - Docker Compose v2 (`docker compose`)
+- Git
 
-## Demarrage
+## Structure du dépôt
 
-Depuis la racine du repository :
+```text
+.
+├── docker-compose.yml
+├── README.md
+├── n8n/
+│   └── Dockerfile
+├── backup/
+│   ├── export/
+│   │   └── Backup-DockerImages.ps1
+│   └── import/
+│       └── Restore-DockerArchitecture.ps1
+└── .git/
+```
+
+## Démarrage rapide
+
+Depuis la racine du projet :
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
 
 Vérifier l'état des services :
@@ -21,43 +50,65 @@ Vérifier l'état des services :
 docker compose ps
 ```
 
-Arrêter la stack sans supprimer les données :
+Suivre les logs :
+
+```bash
+docker compose logs -f
+```
+
+Arrêter la pile sans supprimer les données persistées :
 
 ```bash
 docker compose down
 ```
 
-Les données sont conservées dans des volumes Docker nommés. Pour supprimer également les données persistées :
+Supprimer aussi les volumes pour repartir complètement de zéro :
 
 ```bash
 docker compose down -v
 ```
 
-## Services
+## Services et accès locaux
 
 | Service | Rôle | Accès local |
 | --- | --- | --- |
-| Qdrant | Base vectorielle pour l'indexation des textes normatifs | [http://localhost:6333](http://localhost:6333) |
+| Qdrant | Base vectorielle / recherche sémantique | [http://localhost:6333](http://localhost:6333) |
 | MinIO / KALATI | Stockage documentaire compatible S3 | API : [http://localhost:9000](http://localhost:9000) · Console : [http://localhost:9001](http://localhost:9001) |
-| Keycloak | Simulation de l'Active Directory et gestion des accès | [http://localhost:8080](http://localhost:8080) |
-| n8n | Orchestration des flux IA et intégrations | [http://localhost:5678](http://localhost:5678) |
-| Ollama | Exécution locale des embeddings et des LLM | [http://localhost:11434](http://localhost:11434) |
+| Keycloak | Simulation de l'Active Directory / IAM | [http://localhost:8080](http://localhost:8080) |
+| n8n | Orchestration des workflows IA | [http://localhost:5678](http://localhost:5678) |
+| Ollama | Modèles LLM et embeddings locaux | [http://localhost:11434](http://localhost:11434) |
 
-## Identifiants de developpement
+## Conteneurs Docker observés
 
-Les identifiants suivants sont définis directement dans `docker-compose.yml` :
+Le fichier `docker-compose.yml` définit les conteneurs suivants :
 
-- **MinIO** : utilisateur `camrail_admin`, mot de passe `CamrailPassword2026!`
-- **Keycloak** : utilisateur `admin`, mot de passe `admin`
+- `camrail_vector_db` → Qdrant
+- `camrail_kalati_portal` → MinIO
+- `camrail_ad_mock` → Keycloak
+- `camrail_n8n` → n8n
+- `camrail_ollama` → Ollama
 
-Ces valeurs sont destinées uniquement à un environnement local de simulation. Elles doivent être remplacées par des variables d'environnement ou un gestionnaire de secrets avant tout déploiement partagé ou de production.
+## Identifiants de développement
 
-## Ollama
+Les valeurs de configuration suivantes sont définies dans le fichier `docker-compose.yml` :
 
-Le service Ollama est démarré sans modèle préchargé. Après le démarrage, télécharger le modèle nécessaire, par exemple :
+- MinIO : utilisateur `camrail_admin`, mot de passe `CamrailPassword2026!`
+- Keycloak : utilisateur `admin`, mot de passe `admin`
+
+> Ces identifiants sont destinés uniquement à un environnement local de démonstration. Avant tout partage ou mise en production, il faut les remplacer par des variables d'environnement ou des secrets sécurisés.
+
+## Utilisation de Ollama
+
+Le service Ollama démarre sans modèle préchargé. Pour télécharger un modèle, utiliser :
 
 ```bash
 docker exec -it camrail_ollama ollama pull nom-du-modele
+```
+
+Exemple :
+
+```bash
+docker exec -it camrail_ollama ollama pull llama3.2
 ```
 
 Lister les modèles disponibles :
@@ -66,9 +117,55 @@ Lister les modèles disponibles :
 docker exec -it camrail_ollama ollama list
 ```
 
-## Diagnostic
+Vérifier l'état du service :
 
-Afficher les logs d'un service :
+```bash
+docker compose logs -f ollama
+```
+
+## Gestion des volumes et persistance
+
+Les données sont conservées dans les volumes Docker suivants :
+
+- `qdrant_storage`
+- `minio_storage`
+- `n8n_data`
+- `ollama_data`
+- `keycloak_data`
+
+Ces volumes permettent de conserver les données entre les redémarrages de la stack. Pour repartir complètement de zéro :
+
+```bash
+docker compose down -v
+```
+
+## Sauvegarde et restauration
+
+Le dossier `backup` contient des scripts PowerShell pour sauvegarder et restaurer l'architecture Docker.
+
+### Sauvegarder les images Docker
+
+Script : `backup/export/Backup-DockerImages.ps1`
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\backup\export\Backup-DockerImages.ps1
+```
+
+Ce script exporte les images listées vers des fichiers `.tar` dans un dossier de destination configuré dans le script.
+
+### Restaurer les images et les volumes
+
+Script : `backup/import/Restore-DockerArchitecture.ps1`
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\backup\import\Restore-DockerArchitecture.ps1
+```
+
+Ce script charge les images sauvegardées, recrée les volumes Docker et restaure leur contenu à partir des archives disponibles.
+
+## Diagnostic et dépannage
+
+Voir les logs d'un service :
 
 ```bash
 docker compose logs -f <service>
@@ -80,18 +177,28 @@ Exemple :
 docker compose logs -f n8n
 ```
 
-Afficher les logs de toute la stack :
+Vérifier les conteneurs actifs :
 
 ```bash
-docker compose logs -f
+docker ps
 ```
 
-## Structure
+Relancer un service :
 
-```text
-.
-├── docker-compose.yml
-└── README.md
+```bash
+docker compose restart <service>
 ```
 
-Les images utilisent actuellement le tag `latest`. Pour garantir des déploiements reproductibles, il est recommandé de les remplacer par des versions explicitement pinnees.
+## Points d'attention
+
+- Les images utilisent actuellement le tag `latest`. Pour une meilleure reproductibilité, il serait préférable de les pinner sur des versions explicites.
+- Ce projet est conçu pour un environnement local de démonstration. Il n'est pas prêt pour un usage public sans renforcement de sécurité et de configuration.
+- Le service n8n est construit localement depuis `./n8n/Dockerfile` et installe `mammoth` pour les traitements de documents.
+
+## Prochaines étapes possibles
+
+- ajouter des variables d'environnement et des secrets
+- renforcer la configuration Keycloak
+- précharger des workflows n8n et des modèles Ollama
+- préparer un environnement de recette ou de test plus structuré
+- documenter les flux métiers et les intégrations entre services
